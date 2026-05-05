@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz Interativo - Formatos Dinâmicos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Custom Checkbox styles */
+        .custom-checkbox:checked + div {
+            background-color: #EFF6FF;
+            border-color: #3B82F6;
+        }
+        .custom-radio:checked + div {
+            background-color: #EFF6FF;
+            border-color: #3B82F6;
+        }
+        .loader {
+            border-top-color: #3B82F6;
+            -webkit-animation: spinner 1.5s linear infinite;
+            animation: spinner 1.5s linear infinite;
+        }
+        @keyframes spinner {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+    <!-- Tentativa de carregar o ficheiro JS localmente para ultrapassar restrições de servidor -->
+    <script src="dados.js" onerror="console.log('Ficheiro dados.js não encontrado. A prosseguir para alternativas.')"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+    <!-- Header -->
+    <header class="bg-white shadow-sm sticky top-0 z-10">
+        <div class="max-w-4xl mx-auto px-4 py-4 flex justify-between items-center">
+            <h1 class="text-xl font-bold text-blue-700 flex items-center gap-2">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path></svg>
+                Transformador de Quiz
+            </h1>
+            <div id="score-display" class="hidden font-semibold bg-blue-100 text-blue-800 px-3 py-1 rounded-full">
+                Pontuação: <span id="current-score">0</span> / <span id="total-score">0</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto px-4 py-8">
+        
+        <!-- Loading Section -->
+        <section id="loading-section" class="bg-white rounded-2xl shadow-lg p-16 text-center fade-in">
+            <div class="inline-block w-16 h-16 border-4 border-slate-200 border-t-blue-500 rounded-full loader mb-6"></div>
+            <h2 class="text-2xl font-bold mb-2">A carregar perguntas...</h2>
+            <p class="text-slate-500">A iniciar o quiz dinâmico...</p>
+        </section>
+
+        <!-- Upload Section (Fallback) -->
+        <section id="upload-section" class="hidden bg-white rounded-2xl shadow-lg p-8 text-center fade-in">
+            <div class="mb-6">
+                <div class="w-20 h-20 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+                </div>
+                <h2 class="text-2xl font-bold mb-2">Carregar Ficheiro JSON Manualmente</h2>
+                <p class="text-slate-500 max-w-md mx-auto mb-4">
+                    Para carregar automaticamente sem um servidor local, altere o ficheiro JSON para <code>dados.js</code> conforme as instruções. Em alternativa, selecione o ficheiro abaixo.
+                </p>
+            </div>
+            
+            <div class="border-2 border-dashed border-slate-300 rounded-xl p-8 bg-slate-50 hover:bg-slate-100 transition relative">
+                <input type="file" id="json-upload" accept=".json" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                <p class="text-slate-600 font-medium">Clique ou arraste o ficheiro <code>agrupamento-quiz.json</code> para aqui</p>
+                <p class="text-sm text-slate-400 mt-1">Apenas ficheiros .json suportados</p>
+            </div>
+            <div id="upload-error" class="text-red-500 mt-4 hidden font-medium"></div>
+        </section>
+
+        <!-- Quiz Section -->
+        <section id="quiz-section" class="hidden space-y-6 pb-20">
+            <!-- Questions will be injected here -->
+        </section>
+
+        <!-- Final Actions -->
+        <div id="final-actions" class="hidden mt-8 text-center pb-10 fade-in">
+            <button id="finish-btn" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-8 rounded-xl shadow-lg transition transform hover:scale-105">
+                Concluir Quiz e Ver Resultado
+            </button>
+        </div>
+
+        <!-- Results Modal -->
+        <div id="results-modal" class="fixed inset-0 bg-slate-900 bg-opacity-50 z-50 hidden flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-8 text-center transform scale-95 transition-transform" id="results-content">
+                <div class="w-20 h-20 mx-auto rounded-full flex items-center justify-center mb-4" id="results-icon">
+                    <!-- Icon injected via JS -->
+                </div>
+                <h2 class="text-3xl font-bold mb-2">Quiz Concluído!</h2>
+                <p class="text-slate-600 mb-6">A sua pontuação final é:</p>
+                <div class="text-5xl font-black text-blue-600 mb-6">
+                    <span id="final-score">0</span><span class="text-2xl text-slate-400 font-medium">/<span id="final-total">0</span></span>
+                </div>
+                <button onclick="location.reload()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl transition">
+                    Tentar Novamente
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // App State
+        let quizData = [];
+        let score = 0;
+        let totalQuestions = 0;
+        let questionsAnswered = 0;
+
+        // Configuration: Number of questions per type to generate
+        const QUIZ_CONFIG = {
+            tf: 9,         // Verdadeiro/Falso (9 perguntas)
+            checkbox: 6,   // Caixas de Verificação (6 perguntas)
+            short: 6,      // Resposta Curta (6 perguntas)
+            match: 3       // Correspondência (3 blocos x 3 perguntas cada = 9 perguntas)
+        }; // Totaliza as 30 perguntas originais do seu ficheiro
+
+        // DOM Elements
+        const loadingSection = document.getElementById('loading-section');
+        const uploadInput = document.getElementById('json-upload');
+        const uploadSection = document.getElementById('upload-section');
+        const quizSection = document.getElementById('quiz-section');
+        const errorMsg = document.getElementById('upload-error');
+        const scoreDisplay = document.getElementById('score-display');
+        const currentScoreEl = document.getElementById('current-score');
+        const totalScoreEl = document.getElementById('total-score');
+        const finalActions = document.getElementById('final-actions');
+        const finishBtn = document.getElementById('finish-btn');
+        const resultsModal = document.getElementById('results-modal');
+
+        // Auto-load Logic
+        document.addEventListener('DOMContentLoaded', async () => {
+            // 1. Tentar ler da variável global carregada via script tag (dados.js)
+            if (typeof QUIZ_DATA !== 'undefined' && QUIZ_DATA.questions) {
+                console.log("Ficheiro dados.js detetado! A carregar as perguntas...");
+                generateDynamicQuiz(QUIZ_DATA.questions);
+                return;
+            }
+
+            // 2. Tentar fetch tradicional (se estiver num servidor local)
+            try {
+                const response = await fetch('agrupamento-quiz.json');
+                if (response.ok) {
+                    const json = await response.json();
+                    if (json.questions && Array.isArray(json.questions)) {
+                        generateDynamicQuiz(json.questions);
+                        return; // Sucesso, não mostra a janela de upload
+                    }
+                }
+                throw new Error("Formato inválido ou ficheiro json não encontrado.");
+            } catch (error) {
+                console.log("Auto-load falhou. A ativar o modo de upload manual.", error);
+                // Se ambas as tentativas falharem, esconde o loader e mostra a opção de upload manual
+                loadingSection.classList.add('hidden');
+                uploadSection.classList.remove('hidden');
+            }
+        });
+
+        // Normalização de texto para validação flexível
+        function normalizeText(text) {
+            return text.normalize('NFD').replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\w\s]/gi, '').trim();
+        }
+
+        // Handle File Upload (Fallback)
+        uploadInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                try {
+                    const json = JSON.parse(event.target.result);
+                    if (!json.questions || !Array.isArray(json.questions)) {
+                        throw new Error("O ficheiro JSON não tem a estrutura esperada ('questions' array em falta).");
+                    }
+                    generateDynamicQuiz(json.questions);
+                } catch (err) {
+                    errorMsg.textContent = "Erro ao processar ficheiro: " + err.message;
+                    errorMsg.classList.remove('hidden');
+                }
+            };
+            reader.readAsText(file);
+        });
+
+        // Transform Logic
+        function generateDynamicQuiz(originalQuestions) {
+            // Misturar perguntas originais
+            let pool = [...originalQuestions].sort(() => Math.random() - 0.5);
+            let qIndex = 0;
+            quizData = [];
+
+            // 1. Verdadeiro/Falso
+            for(let i = 0; i < QUIZ_CONFIG.tf; i++) {
+                if(qIndex >= pool.length) break;
+                let q = pool[qIndex++];
+                let isTrue = Math.random() > 0.5;
+                let statementOpt = isTrue ? 
+                    q.options.find(o => o.isCorrect) : 
+                    q.options.find(o => !o.isCorrect);
+                
+                quizData.push({
+                    id: `q_tf_${i}`,
+                    type: 'tf',
+                    title: "Verdadeiro ou Falso",
+                    context: q.question,
+                    statement: statementOpt.text,
+                    isCorrectStatement: isTrue,
+                    rationale: statementOpt.rationale,
+                    originalQ: q
+                });
+            }
+
+            // 2. Caixas de Verificação (Quais são INCORRETAS)
+            for(let i = 0; i < QUIZ_CONFIG.checkbox; i++) {
+                if(qIndex >= pool.length) break;
+                let q = pool[qIndex++];
+                let correctOriginal = q.options.find(o => o.isCorrect);
+                
+                quizData.push({
+                    id: `q_chk_${i}`,
+                    type: 'checkbox',
+                    title: "Escolha Múltipla (Múltiplas Corretas)",
+                    context: `Analise a questão: "${q.question}"`,
+                    instruction: "Selecione TODAS as afirmações que são FALSAS/INCORRETAS:",
+                    options: q.options, // We show all options
+                    // The correct ones to check are the originally FALSE options
+                    correctLabels: q.options.filter(o => !o.isCorrect).map(o => o.label),
+                    rationale: `A única afirmação verdadeira era a ${correctOriginal.label}: ${correctOriginal.rationale}`,
+                    originalQ: q
+                });
+            }
+
+            // 3. Resposta Curta (Preencher o espaço)
+            for(let i = 0; i < QUIZ_CONFIG.short; i++) {
+                if(qIndex >= pool.length) break;
+                let q = pool[qIndex++];
+                let correctOpt = q.options.find(o => o.isCorrect);
+                
+                // Encontrar palavra com mais de 5 letras para ocultar
+                let words = correctOpt.text.split(/\s+/);
+                let candidates = words.filter(w => w.replace(/[^\wÀ-ÿ]/g, '').length >= 6);
+                if(candidates.length === 0) candidates = words.filter(w => w.replace(/[^\wÀ-ÿ]/g, '').length >= 4);
+                if(candidates.length === 0) candidates = words;
+                
+                let hiddenWordRaw = candidates[Math.floor(Math.random() * candidates.length)];
+                let hiddenWordClean = hiddenWordRaw.replace(/[^\wÀ-ÿ]/gi, '');
+                
+                let textWithBlank = correctOpt.text.replace(hiddenWordRaw, "__________");
+
+                quizData.push({
+                    id: `q_short_${i}`,
+                    type: 'short',
+                    title: "Resposta Curta (Preencher a lacuna)",
+                    context: q.question,
+                    statement: textWithBlank,
+                    correctWord: hiddenWordClean,
+                    rationale: correctOpt.rationale,
+                    originalQ: q
+                });
+            }
+
+            // 4. Correspondência (Arrastar/Dropdown)
+            for(let i = 0; i < QUIZ_CONFIG.match; i++) {
+                if(qIndex + 2 >= pool.length) break;
+                
+                let matchPairs = [];
+                for(let j=0; j<3; j++) {
+                    let q = pool[qIndex++];
+                    matchPairs.push({
+                        qId: `colA_${j}`,
+                        question: q.question,
+                        answer: q.options.find(o => o.isCorrect).text,
+                        rationale: q.options.find(o => o.isCorrect).rationale
+                    });
+                }
+                
+                let shuffledAnswers = [...matchPairs].sort(() => Math.random() - 0.5);
+                
+                quizData.push({
+                    id: `q_match_${i}`,
+                    type: 'match',
+                    title: "Correspondência",
+                    instruction: "Associe corretamente cada questão à sua resposta.",
+                    pairs: matchPairs,
+                    shuffledAnswers: shuffledAnswers
+                });
+            }
+
+            totalQuestions = quizData.length;
+            totalScoreEl.textContent = totalQuestions;
+            
+            buildUI();
+        }
+
+        // Render Quiz UI
+        function buildUI() {
+            loadingSection.classList.add('hidden');
+            uploadSection.classList.add('hidden');
+            scoreDisplay.classList.remove('hidden');
+            quizSection.classList.remove('hidden');
+            quizSection.innerHTML = '';
+
+            quizData.forEach((q, index) => {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-2xl shadow-md p-6 fade-in border border-slate-200';
+                card.id = `card_${q.id}`;
+                
+                let contentHTML = `
+                    <div class="flex items-center justify-between mb-4">
+                        <span class="text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-3 py-1 rounded-full">${q.title}</span>
+                        <span class="text-sm text-slate-400 font-medium">Pergunta ${index + 1} de ${totalQuestions}</span>
+                    </div>
+                `;
+
+                if(q.type === 'tf') {
+                    contentHTML += `
+                        <p class="text-slate-500 text-sm mb-2">Sobre o seguinte tema:</p>
+                        <p class="font-medium text-slate-800 mb-4 bg-slate-50 p-3 rounded-lg border border-slate-100">${q.context}</p>
+                        <p class="text-lg font-semibold mb-6">A afirmação <span class="text-blue-700">"${q.statement}"</span> é:</p>
+                        <div class="flex gap-4 mb-4">
+                            <button onclick="selectTF('${q.id}', true)" id="btn_t_${q.id}" class="flex-1 py-3 border-2 border-slate-200 rounded-xl font-bold text-slate-600 hover:border-blue-400 hover:bg-blue-50 transition">Verdadeiro</button>
+                            <button onclick="selectTF('${q.id}', false)" id="btn_f_${q.id}" class="flex-1 py-3 border-2 border-slate-200 rounded-xl font-bold text-slate-600 hover:border-blue-400 hover:bg-blue-50 transition">Falso</button>
+                        </div>
+                    `;
+                } 
+                else if (q.type === 'checkbox') {
+                    contentHTML += `
+                        <p class="font-medium text-slate-800 mb-2">${q.context}</p>
+                        <p class="text-red-600 font-bold mb-4">${q.instruction}</p>
+                        <div class="space-y-3 mb-4">
+                            ${q.options.map(opt => `
+                                <label class="flex items-start gap-3 p-3 border-2 border-slate-200 rounded-xl cursor-pointer hover:bg-slate-50 transition relative group">
+                                    <input type="checkbox" name="chk_${q.id}" value="${opt.label}" class="custom-checkbox w-5 h-5 mt-0.5 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                                    <span class="text-slate-700">${opt.label}) ${opt.text}</span>
+                                </label>
+                            `).join('')}
+                        </div>
+                        <button onclick="checkCheckbox('${q.id}')" id="btn_verify_${q.id}" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-6 rounded-lg transition">Verificar Resposta</button>
+                    `;
+                }
+                else if (q.type === 'short') {
+                    contentHTML += `
+                        <p class="text-slate-500 text-sm mb-2">Com base na questão:</p>
+                        <p class="font-medium text-slate-800 mb-4 bg-slate-50 p-3 rounded-lg border border-slate-100">${q.context}</p>
+                        <p class="text-lg font-semibold mb-4 text-slate-700">${q.statement}</p>
+                        <div class="flex gap-3 mb-4">
+                            <input type="text" id="input_${q.id}" placeholder="Escreva a palavra em falta..." class="flex-1 border-2 border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition">
+                            <button onclick="checkShort('${q.id}')" id="btn_verify_${q.id}" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-xl transition">Verificar</button>
+                        </div>
+                    `;
+                }
+                else if (q.type === 'match') {
+                    contentHTML += `
+                        <p class="font-bold text-slate-800 mb-4">${q.instruction}</p>
+                        <div class="grid md:grid-cols-2 gap-6 mb-4">
+                            <div class="space-y-3">
+                                <h4 class="font-semibold text-slate-500 uppercase text-sm">Coluna A (Questões)</h4>
+                                ${q.pairs.map((p, i) => `
+                                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-lg flex gap-3">
+                                        <span class="font-bold text-blue-600">${i+1}.</span>
+                                        <p class="text-sm text-slate-700">${p.question}</p>
+                                    </div>
+                                `).join('')}
+                            </div>
+                            <div class="space-y-3">
+                                <h4 class="font-semibold text-slate-500 uppercase text-sm">Coluna B (Respostas)</h4>
+                                ${q.shuffledAnswers.map((ans, i) => `
+                                    <div class="p-3 border-2 border-slate-200 rounded-lg flex flex-col gap-2 bg-white">
+                                        <p class="text-sm text-slate-700">${ans.answer}</p>
+                                        <select id="sel_${q.id}_${i}" class="border border-slate-300 rounded-md p-1.5 text-sm bg-slate-50 outline-none focus:border-blue-500 w-full">
+                                            <option value="">Selecione a questão...</option>
+                                            ${q.pairs.map((_, idx) => `<option value="${idx}">Questão ${idx+1}</option>`).join('')}
+                                        </select>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                        <button onclick="checkMatch('${q.id}')" id="btn_verify_${q.id}" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-6 rounded-lg transition mt-2">Verificar Correspondência</button>
+                    `;
+                }
+
+                contentHTML += `
+                    <div id="feedback_${q.id}" class="hidden mt-4 p-4 rounded-xl border"></div>
+                `;
+
+                card.innerHTML = contentHTML;
+                quizSection.appendChild(card);
+            });
+        }
+
+        // --- Validation Logic per Type ---
+
+        function showFeedback(id, isCorrect, message) {
+            const fb = document.getElementById(`feedback_${id}`);
+            fb.classList.remove('hidden');
+            if(isCorrect) {
+                fb.classList.add('bg-green-50', 'border-green-200', 'text-green-800');
+                fb.innerHTML = `<div class="flex items-start gap-2"><svg class="w-5 h-5 text-green-600 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> <div><strong>Correto!</strong><br><span class="text-sm opacity-90">${message}</span></div></div>`;
+                score++;
+                currentScoreEl.textContent = score;
+            } else {
+                fb.classList.add('bg-red-50', 'border-red-200', 'text-red-800');
+                fb.innerHTML = `<div class="flex items-start gap-2"><svg class="w-5 h-5 text-red-600 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg> <div><strong>Incorreto.</strong><br><span class="text-sm opacity-90">${message}</span></div></div>`;
+            }
+            questionsAnswered++;
+            checkCompletion();
+        }
+
+        function disableButtons(id, type) {
+            if(type === 'tf') {
+                document.getElementById(`btn_t_${id}`).disabled = true;
+                document.getElementById(`btn_f_${id}`).disabled = true;
+                document.getElementById(`btn_t_${id}`).classList.add('opacity-50', 'cursor-not-allowed');
+                document.getElementById(`btn_f_${id}`).classList.add('opacity-50', 'cursor-not-allowed');
+            } else {
+                const btn = document.getElementById(`btn_verify_${id}`);
+                if(btn) {
+                    btn.disabled = true;
+                    btn.classList.add('opacity-50', 'cursor-not-allowed');
+                }
+            }
+        }
+
+        window.selectTF = function(id, selection) {
+            const q = quizData.find(x => x.id === id);
+            const isCorrect = (selection === q.isCorrectStatement);
+            
+            // Stylize selected button
+            const btnT = document.getElementById(`btn_t_${id}`);
+            const btnF = document.getElementById(`btn_f_${id}`);
+            if(selection) {
+                btnT.classList.add('bg-blue-100', 'border-blue-500');
+            } else {
+                btnF.classList.add('bg-blue-100', 'border-blue-500');
+            }
+
+            disableButtons(id, 'tf');
+            showFeedback(id, isCorrect, q.rationale);
+        };
+
+        window.checkCheckbox = function(id) {
+            const q = quizData.find(x => x.id === id);
+            const checkboxes = document.querySelectorAll(`input[name="chk_${id}"]`);
+            let selected = [];
+            checkboxes.forEach(chk => {
+                if(chk.checked) selected.push(chk.value);
+                chk.disabled = true; // lock
+            });
+
+            // Need exact match of arrays
+            const correctSorted = [...q.correctLabels].sort();
+            const selectedSorted = [...selected].sort();
+            const isCorrect = JSON.stringify(correctSorted) === JSON.stringify(selectedSorted);
+
+            disableButtons(id, 'checkbox');
+            showFeedback(id, isCorrect, isCorrect ? "Identificou corretamente as afirmações falsas! " + q.rationale : `As afirmações falsas eram: ${q.correctLabels.join(', ')}. ` + q.rationale);
+        };
+
+        window.checkShort = function(id) {
+            const q = quizData.find(x => x.id === id);
+            const inputEl = document.getElementById(`input_${id}`);
+            const userText = inputEl.value;
+            inputEl.disabled = true;
+
+            const userClean = normalizeText(userText);
+            const correctClean = normalizeText(q.correctWord);
+            
+            // Allow if user input is contained or matches closely
+            const isCorrect = userClean === correctClean || (userClean.length > 3 && correctClean.includes(userClean)) || (userClean.length > 3 && userClean.includes(correctClean));
+
+            disableButtons(id, 'short');
+            showFeedback(id, isCorrect, `A palavra correta era <strong>${q.correctWord}</strong>. <br>${q.rationale}`);
+        };
+
+        window.checkMatch = function(id) {
+            const q = quizData.find(x => x.id === id);
+            let allCorrect = true;
+            
+            q.shuffledAnswers.forEach((ans, i) => {
+                const sel = document.getElementById(`sel_${id}_${i}`);
+                const selectedVal = sel.value;
+                sel.disabled = true;
+                
+                // ans.question is the original question text. We need to find its index in q.pairs
+                const correctIdx = q.pairs.findIndex(p => p.question === ans.question);
+                
+                if(parseInt(selectedVal) !== correctIdx) {
+                    allCorrect = false;
+                    sel.classList.add('border-red-500', 'bg-red-50');
+                } else {
+                    sel.classList.add('border-green-500', 'bg-green-50');
+                }
+            });
+
+            disableButtons(id, 'match');
+            showFeedback(id, allCorrect, allCorrect ? "Todas as correspondências estão corretas!" : "Pelo menos uma correspondência estava incorreta.");
+        };
+
+        function checkCompletion() {
+            if(questionsAnswered === totalQuestions) {
+                finalActions.classList.remove('hidden');
+            }
+        }
+
+        finishBtn.addEventListener('click', () => {
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('final-total').textContent = totalQuestions;
+            
+            const iconDiv = document.getElementById('results-icon');
+            const percentage = score / totalQuestions;
+            
+            if(percentage >= 0.8) {
+                iconDiv.className = "w-20 h-20 mx-auto rounded-full flex items-center justify-center mb-4 bg-green-100 text-green-600";
+                iconDiv.innerHTML = `<svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
+            } else if(percentage >= 0.5) {
+                iconDiv.className = "w-20 h-20 mx-auto rounded-full flex items-center justify-center mb-4 bg-yellow-100 text-yellow-600";
+                iconDiv.innerHTML = `<svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
+            } else {
+                iconDiv.className = "w-20 h-20 mx-auto rounded-full flex items-center justify-center mb-4 bg-red-100 text-red-600";
+                iconDiv.innerHTML = `<svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
+            }
+
+            resultsModal.classList.remove('hidden');
+        });
+
+    </script>
+</body>
+</html>
